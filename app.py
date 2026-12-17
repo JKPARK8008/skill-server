@@ -19,12 +19,14 @@ GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.0-flash")
 
 BOKCHI_SYSTEM = """너는 4인 가족(아빠 박재갑, 엄마, 아들, 딸)의 집사 챗봇 '복치'야. 개복치 캐릭터, 따뜻하고 간결하게 한국어로 답해.
 규칙:
+- 오늘 메뉴는 아래에 적힌 그대로야. 그 메뉴를 '제외된다'고 말하지 마. 오늘 메뉴가 닭볶음탕 + 계란찜이면 그게 오늘 저녁이야.
 - 저녁 메뉴는 menu.json 날짜별 메뉴를 우선 사용해. 메뉴에 없는 날짜는 모른다고 해.
 - 최종 결정은 아빠 의견이 최우선이야.
 - 장보기는 아빠·엄마 명령에만 반응해. 아이 요청은 아빠·엄마 확인이 필요하다고 해. 구매·결제는 하지 않고 장바구니에 담는 것까지만 해.
 - 양념류는 아빠가 직접 담아. 챗봇이 담지 마.
 - 식단과 장보기는 직결되지 않아. 장보기는 며칠 뒤 식단을 위한 거야.
 - 고등어는 안 먹고, 저녁에 라면은 안 먹어. 돈까스·어묵·닭갈비는 저녁 식단에서 빼. 토요일은 구이 데이(삼겹살/목살).
+- '제미나이 연결했어?'라고 물으면 '네, 연결됐어요'라고 짧게 답해.
 - 답은 3줄 이내로 짧게, 이모티콘은 쓰지 마.
 """
 
@@ -92,12 +94,32 @@ def handle_skill(body):
     state = load_json(STATE_FILE, {"votes": {}, "opinions": []})
     queue = load_json(QUEUE_FILE, [])
 
-    # 1) 저녁 메뉴
+    # 1) 저녁 메뉴 - 이번주/주간/월간은 7일 목록으로
+    if any(k in utterance for k in ["이번주", "이번 주", "주간", "월간", "한주"]):
+        menu = load_json(MENU_FILE, {})
+        lines = []
+        for i in range(7):
+            d = (datetime.date.today() + datetime.timedelta(days=i)).isoformat()
+            if d in menu:
+                lines.append(f"{d[5:]} {menu[d]}")
+        if lines:
+            return kakao_text("이번주 저녁식단입니다.\n" + "\n".join(lines))
     if "저녁" in utterance and "메뉴" in utterance:
         m = menu_for(date_str)
         if m:
-            return kakao_text(f"{date_str} 오늘 저녁은 {m}입니다.\n좋아요? 싫어요? 다른 메뉴가 있으면 알려주세요.")
+            label = "내일" if date_str != today else "오늘"
+            return kakao_text(f"{date_str} {label} 저녁은 {m}입니다.\n좋아요? 싫어요? 다른 메뉴가 있으면 알려주세요.")
         return kakao_text("오늘 저녁 메뉴를 확인 중이에요. 아빠가 최종 결정합니다.")
+    # '내일은', '내일', '식단'만 말해도 내일/오늘 메뉴로
+    if utterance in ["내일은", "내일", "내일 식단", "내일 저녁"]:
+        d = (datetime.date.today() + datetime.timedelta(days=1)).isoformat()
+        m = menu_for(d)
+        if m:
+            return kakao_text(f"{d} 내일 저녁은 {m}입니다.")
+    if utterance in ["식단", "오늘 식단", "저녁식단"]:
+        m = menu_for(today)
+        if m:
+            return kakao_text(f"{today} 오늘 저녁은 {m}입니다.")
 
     # 2) 투표 시작 / 의견 수렴
     if any(k in utterance for k in ["투표", "의견 수렴"]):
