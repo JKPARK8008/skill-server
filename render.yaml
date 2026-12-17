@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: bokchi-skill
+    env: python
+    buildCommand: ""
+    startCommand: python3 app.py
+    envVars:
+      - key: TZ
+        value: Asia/Seoul
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-2.0-flash
