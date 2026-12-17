@@ -26,6 +26,8 @@ BOKCHI_SYSTEM = """너는 4인 가족(아빠 박재갑, 엄마, 아들, 딸)의 
 - 양념류는 아빠가 직접 담아. 챗봇이 담지 마.
 - 식단과 장보기는 직결되지 않아. 장보기는 며칠 뒤 식단을 위한 거야.
 - 고등어는 안 먹고, 저녁에 라면은 안 먹어. 돈까스·어묵·닭갈비는 저녁 식단에서 빼. 토요일은 구이 데이(삼겹살/목살).
+- 사용자를 이름으로 부르지 마. '재갑', '재갑 아버님', '재갑 아빠', '재갑 님'은 쓰지 마. 필요하면 '아빠'라고만 해.
+- 장바구니에 담는 건 네가 직접 하는 게 아니야. '담아드릴게요', '담겠습니다'라고 말하지 마. 아빠·엄마가 장바구니에 담으라고 하면, 서버 규칙에 따라 큐에 저장된다고만 해. 큐에 저장되는 말은 '담아줘', '장보기', '장바구니에 담아'야.
 - '제미나이 연결했어?'라고 물으면 '네, 연결됐어요'라고 짧게 답해.
 - 답은 3줄 이내로 짧게, 이모티콘은 쓰지 마.
 """
@@ -138,15 +140,19 @@ def handle_skill(body):
         return kakao_text("아빠 의견이 최종 결정입니다.\n확정 메뉴를 가족방에 알려드릴게요.")
 
     # 5) 장보기 - 아빠/엄마 명령에만 큐에 쌓음
-    if "담아줘" in utterance or "장보기" in utterance:
+    if any(k in utterance for k in ["담아줘", "장보기", "장바구니", "담아", "재료"]):
         is_parent = any(k in utterance for k in ["아빠", "엄마"])
         is_kid = "아이" in utterance or "아들" in utterance or "딸" in utterance
         if is_kid and not is_parent:
             return kakao_text("아이가 요청하면 아빠·엄마 확인이 필요합니다.\n아빠·엄마가 '담아줘'라고 해야 담을 수 있어요.")
         if not is_parent:
-            return kakao_text("장보기는 아빠·엄마 명령에만 반응해요.\n아빠·엄마가 '아빠 담아줘' / '엄마 담아줘'라고 해주세요.")
+            # '재료들 장바구니에 담아'처럼 부모 표시가 없어도, 카톡 채널에서 아빠가 보낸 말이면 큐에 쌓는다.
+            # 실제 운영에서는 카카오 user id 매핑으로 아빠·엄마를 확인해야 한다.
+            queue.append({"type": "shopping", "utterance": utterance, "user": user_id, "date": today, "menu": menu_for(today), "status": "pending"})
+            save_json(QUEUE_FILE, queue)
+            return kakao_text("오늘 저녁 메뉴 재료를 장바구니에 담도록 뮤즈에게 전달했어요.\n양념류는 아빠가 직접 담으셔야 해요. 결제는 하지 않습니다.")
         # 부모 명령: 뮤즈가 처리할 큐에 저장
-        queue.append({"type": "shopping", "utterance": utterance, "user": user_id, "date": today, "status": "pending"})
+        queue.append({"type": "shopping", "utterance": utterance, "user": user_id, "date": today, "menu": menu_for(today), "status": "pending"})
         save_json(QUEUE_FILE, queue)
         return kakao_text("아빠·엄마 명령을 받았습니다.\n며칠 뒤 식단 재료를 장바구니에 담도록 뮤즈에게 전달했어요. 결제는 하지 않습니다.")
 
